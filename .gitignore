@@ -1,0 +1,65 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.crt
+credentials.json
+
+# npm, Next.js, NestJS and TypeScript
+node_modules/
+.next/
+out/
+dist/
+build/
+coverage/
+.nyc_output/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+*.log
+logs/
+pids/
+*.pid
+*.pid.lock
+report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+
+# Databases and temporary exports
+pgdata/
+mysql-data/
+*.sql
+*.sql.gz
+*.dump
+*.sqlite*
+*.bak
+*.backup
+*.tmp
+*.zip
+*.rar
+*.7z
+.temp/
+.tmp/
+*~
+
+# Bonita Studio workspaces and private exports
+.metadata/
+*.bar
+*.bos
+!/workflows/bonita/project-planning.bos
+
+# Editors and operating systems
+.vscode/
+.idea/
+.settings/
+.project
+.classpath
+*.sublime-workspace
+*.swp
+.DS_Store
+Thumbs.db
