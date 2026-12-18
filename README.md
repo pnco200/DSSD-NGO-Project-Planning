@@ -80,6 +80,5 @@ Use Node.js 22 or 24 and npm. The applications have separate manifests and lockf
 
 ## Contributors and origins
 
-A team project for *Desarrollo de Software en Sistemas Distribuidos* (DSSD), developed by **Nicolas**, **danielaDel** and **Gaston Amantea** (also credited as **GastonAmantea**).
+A team project for *Desarrollo de Software en Sistemas Distribuidos* (DSSD), developed by **Nicolas Panico**, **Daniela Delgado** and **Gaston Amantea**.
 
-This portfolio edition brings the components together in a new repository. The original contributions and commit histories remain in [DSSD — web application and Bonita](https://github.com/pnco200/DSSD) and [DSSD-CLOUD-API — REST service](https://github.com/pnco200/DSSD-CLOUD-API).
