@@ -2,83 +2,106 @@
 
 **Next.js · React · TypeScript · NestJS · Bonita BPM · MySQL · PostgreSQL**
 
-A distributed application for NGOs that share responsibility for a project. A lead NGO defines the stages, partner organizations claim and complete them, and managers follow up on issues and review the final report.
+A lead NGO divides a project into stages. Partner NGOs claim and complete the work. Managers track progress, raise issues and generate the final report.
 
-[Architecture](#architecture) · [Workflows](#workflows) · [Local setup](#local-setup) · [Contributors](#contributors-and-origins)
+[Architecture](#architecture) · [Workflows](#workflows) · [Local setup](#local-setup) · [Credits](#credits)
 
 | Manager dashboard | Project progress |
 | --- | --- |
-| [![Dashboard with actions for creating projects, managing stages and reviewing observations](docs/images/dashboard.png)](docs/images/dashboard.png) | [![Report screen showing a project in progress and one ready for its final report](docs/images/reports.png)](docs/images/reports.png) |
+| [![Manager dashboard with project, stage and monitoring actions](docs/images/dashboard.png)](docs/images/dashboard.png) | [![One project in progress and another ready for its final report](docs/images/reports.png)](docs/images/reports.png) |
 
-*Screenshots of the Spanish-language application with sample data. Select either image to see it at full size.*
+*Dashboard and progress reports in the Spanish-language interface, shown with sample data.*
 
 ## Architecture
 
-The web application stores local project records in MySQL. Bonita coordinates work across organizations, and its HTTP connectors update the shared records in PostgreSQL through the NestJS API.
+Next.js manages local accounts and project records in MySQL. Bonita coordinates human tasks across organizations. Its HTTP connectors update shared records through the NestJS API, which stores them in PostgreSQL.
 
 ```mermaid
 flowchart LR
-    Staff[NGO staff] --> Web[Next.js application]
-    Web -->|Local records| MySQL[(MySQL)]
+    Staff[NGO staff] --> UI[Next.js pages]
+    UI -->|HTTP| Web[Next.js route handlers]
+    Web --> MySQL[(MySQL)]
     Web -->|Cases and tasks| BPM[Bonita]
     BPM -->|Project callback| Web
     BPM -->|HTTP connectors| API[NestJS API]
+    Client[Swagger UI] --> API
     API -->|TypeORM| PG[(PostgreSQL)]
     API -->|Manager notifications| Mail[Resend]
 ```
 
-**How a stage crosses systems.** When Bonita submits a project, the API saves each stage's MySQL ID as `id_externa`. A partner claims the stage using its PostgreSQL ID and completes it using the original MySQL ID. The [request walkthrough](docs/integration.md#try-a-single-stage-project) shows both calls with one example project.
+MySQL and PostgreSQL assign IDs independently. Bonita uses the PostgreSQL ID to claim a stage and the MySQL ID to complete it. See the [request sequence with example IDs](docs/integration.md#try-a-single-stage-project).
 
-| Component | Responsibility | Implementation |
-| --- | --- | --- |
-| [Frontend](frontend/README.md) | Sign-in, project entry, stage assignment, monitoring and reports | Next.js 15 App Router, React 18, Tailwind CSS 4, MySQL |
-| [Backend](backend/README.md) | Shared project records, commitments, observations and email notifications | NestJS 11, TypeORM, PostgreSQL, Passport JWT, Swagger |
-| [Workflows](workflows/bonita/README.md) | Human tasks, assignment and completion checks, and HTTP callbacks | Bonita Studio, BPMN, REST connectors |
-| [Integration guide](docs/integration.md) | Request examples, ID mapping and operational limits | HTTP and JSON |
+<details>
+<summary>Implementation and source code</summary>
+
+| Area | Code |
+| --- | --- |
+| Next.js 15 App Router, React 18, Tailwind CSS 4 and Radix UI | [Project form](frontend/components/create-project-form.tsx) · [Available stages](frontend/app/stages/available) · [Observations](frontend/app/observaciones) · [Reports](frontend/app/reports) |
+| Web server and MySQL | [mysql2 pool](frontend/lib/db.ts) · [Case creation](frontend/app/api/etapas/route.ts) · [Commitments](frontend/app/api/collaboration) · [Execution](frontend/app/api/etapas/collaboration/route.ts) · [Monitoring](frontend/app/api/observaciones/route.ts) · [Reports](frontend/app/api/reports) |
+| NestJS 11, Passport JWT and bcrypt | [Authentication](backend/src/auth) · [Users](backend/src/usuarios) · [NGOs](backend/src/ongs) |
+| Shared records and notifications | [Projects](backend/src/proyectos) · [Stages](backend/src/etapas) · [Observations](backend/src/observaciones) · [Email](backend/src/common/mail) |
+
+</details>
+
+<details>
+<summary>Stage operations in Swagger UI</summary>
+
+![Swagger endpoints for finding, claiming, completing and reviewing stages](docs/images/swagger-stages.png)
+
+</details>
 
 ## Workflows
 
-**Project planning** separates assignment from execution. Every stage needs an owner before execution begins. Once all stages are complete, a manager can generate the final report.
+**Project planning** separates assignment from execution. Work starts once every stage has an owner. When all stages are complete, a manager can generate the final report.
 
-![Bonita planning process with separate decision points for stage assignment and completion](docs/images/planning.png)
-
-**Monitoring** runs as a separate process. A manager records an observation against a stage, and the collaborating NGO responds. The API attempts to notify the executing NGO's manager by email.
+![Planning process with separate checks for stage assignment and completion](docs/images/planning.png)
 
 <details>
-<summary>View the monitoring workflow</summary>
+<summary>Request sequence for a single stage</summary>
+
+```mermaid
+sequenceDiagram
+    participant Web as Next.js
+    participant DB as MySQL
+    participant B as Bonita
+    participant A as NestJS
+    Web->>DB: Insert project and stages
+    Web->>B: Start case and set project, token and counters
+    Web->>B: Complete Crear Proyecto y Etapas
+    B->>A: POST /proyectos/all
+    A-->>B: Project with cloud ID
+    B->>A: GET /etapas/{cloudProjectId}/disponibles
+    Web->>B: Select stage and complete commitment task
+    B->>A: PATCH /etapas/{cloudStageId}/comprometer
+    B->>A: POST /proyectos/{cloudProjectId}/complete
+    B->>Web: POST /api/proyectos/{localProjectId}
+    Web->>B: Complete execution task
+    B->>A: PATCH /etapas/{localStageId}/complete
+```
+
+</details>
+
+**Monitoring** runs in a separate Bonita case. A manager records an observation on a stage. The API attempts to notify the assigned NGO’s manager by email. That manager can reply from the monitoring screen.
+
+<details>
+<summary>Monitoring process</summary>
 
 ![Board evaluation and resolution by the collaborating NGO](docs/images/monitoring.png)
 
 </details>
 
-<details>
-<summary>View stage operations in Swagger UI</summary>
-
-![Swagger endpoints for finding available stages, claiming work and marking stages complete](docs/images/swagger-stages.png)
-
-</details>
-
-The BPMN views were rendered from the [Bonita export](workflows/bonita/project-planning.bos) with a layout adapted for this page. The [original sketch](docs/images/workflow-sketch.jpg) shows how the team first divided the work between participants.
+*BPMN views rendered with bpmn-js from the [Bonita model](workflows/bonita/project-planning.bos).* [Process sketch](docs/images/workflow-sketch.jpg)
 
 ## Local setup
 
-Use Node.js 22 or 24 and npm. The applications have separate manifests and lockfiles. Run commands from their respective directories.
+Use an isolated environment with disposable databases. Each application has its own dependencies and lockfile.
 
-| Goal | Steps |
-| --- | --- |
-| Preview sign-in | In `frontend/`, run `npm ci` and `npm run dev -- --hostname 127.0.0.1`. Open [the sign-in page](http://127.0.0.1:3000). |
-| Explore the API | In `backend/`, run `npm ci`. Follow the [PostgreSQL and environment setup](backend/README.md#run-locally), then run `npm run start:dev` and open [Swagger UI](http://localhost:9876/api-docs). |
-| Run the integrated demo | Configure [MySQL and local users](frontend/README.md#enable-local-sign-in), use the same private `JWT_SECRET` on both servers, and follow the [Bonita deployment guide](workflows/bonita/README.md#prepare-a-local-environment). |
+1. [Start the API](backend/README.md#run-locally) to explore Swagger or try the [standalone API walkthrough](docs/integration.md#try-a-single-stage-project).
+2. [Run the web application](frontend/README.md#run-locally) and configure local sign-in.
+3. [Configure Bonita](workflows/bonita/README.md#prepare-a-local-environment) **before starting a case**. Seven connectors point to a remote API by default.
 
-> **Before starting a case**, update the seven remote API connectors in a private copy of the Bonita model. Use disposable databases. Both demo initialization routines truncate data, and observation creation can send email.
+## Credits
 
-### Verification and limits
+**Nicolas Panico** · **Daniela Delgado** · **Gaston Amantea**
 
-- In `frontend/`, run `npm run build` and `npx tsc --noEmit`. The [web checks](frontend/README.md#verification-and-limits) cover sign-in, redirects and the setup guard.
-- In `backend/`, run `npm run build`, `npm test -- --runInBand` and `npm run test:e2e -- --runInBand`. The integration tests require an initialized PostgreSQL database. See [backend verification](backend/README.md#verification).
-- Use an isolated demo environment. The web application reuses plain-text MySQL passwords for Bonita login. Some API write routes lack authentication. Local writes, workflow tasks and API updates occur separately. Review [operational limits](docs/integration.md#operational-limits) and [recovery steps](workflows/bonita/README.md#monitoring-and-recovery) before retrying failed operations.
-
-## Contributors and origins
-
-A team project for *Desarrollo de Software en Sistemas Distribuidos* (DSSD), developed by **Nicolas Panico**, **Daniela Delgado** and **Gaston Amantea**.
-
+*Desarrollo de Software en Sistemas Distribuidos* (DSSD)

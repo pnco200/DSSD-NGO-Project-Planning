@@ -1,62 +1,38 @@
-# Bonita workflow guide
+# Bonita setup and verification
 
-[System overview](../../README.md) · [Web application](../../frontend/README.md) · [API request examples and ID mapping](../../docs/integration.md)
-
-The [Studio archive](project-planning.bos) is based on `Finalv5.bos`. Password fields in both exported organizations have been cleared. Its manifest reports version `10.2.0`. The [early process sketch](../../docs/images/workflow-sketch.jpg) shows the initial handoffs between the lead NGO, collaborating NGOs and a monitoring board. The exported model separates planning and monitoring into two processes.
+[Workflow diagrams](../../README.md#workflows) · [API requests and identifiers](../../docs/integration.md)
 
 ## Prepare a local environment
 
-1. Start the [NestJS API](../../backend/README.md#run-locally) on port 9876 and the [web application](../../frontend/README.md#run-locally) on port 3000. Use dedicated demo databases and initialize each separately. Verify that the lead and collaborating NGOs have matching numeric IDs across stores.
-2. Import the `.bos` file in a compatible Bonita Studio workspace. Open `MyDiagram-1.0`, select the `ProjectPlanning` organization and check the local actor mappings. Set the five `ProjectPlanning` user passwords in your private Studio workspace to match the web server's `DEMO_PASSWORD_*` values, by first name. Only deploy `ProjectPlanning`. Keep the sample `ACME` organization inactive. If Studio requires passwords during import, populate the empty password elements in a private copy of the archive's organization XML files before importing. Never commit that copy. The web server reuses the signed-in user's MySQL credentials for Bonita REST access.
-3. **Before running either process**, inspect all eight HTTP connectors in the imported model. Seven target a hard-coded Render host. Replace the host and scheme in the Studio copy with `http://127.0.0.1:9876` for a same-machine API. Preserve the paths, expressions and request methods. The eighth callback targets `http://localhost:3000/api/proyectos/{id_proyecto_local}`. Adjust that host if the runtime is on another machine or in a container.
-4. Deploy the organization and enable both processes. Verify that the runtime's base URL matches `BONITA_URL` in [the web environment](../../frontend/.env.example). Keep the process and task names exactly as exported. The web server selects an enabled planning process by name.
-5. For monitoring, configure the API's Resend sender and key and verify that the executing NGO's manager has a test address you control. Observation creation attempts to send real mail.
+1. Start the [API](../../backend/README.md#run-locally) and [web application](../../frontend/README.md#run-locally). Initialize [PostgreSQL](../../backend/README.md#optional-demo-data) and [MySQL](../../frontend/README.md#enable-local-sign-in) separately. Verify that each NGO has the same numeric ID in both databases.
+2. Import [`project-planning.bos`](project-planning.bos) into a private Bonita Studio workspace. The archive declares version `10.2.0`. Open `MyDiagram-1.0` and check the actor mappings below.
+3. The archive leaves passwords blank. Set each `ProjectPlanning` password to the matching frontend `DEMO_PASSWORD_*` value. For example, `laura.fernandez` uses `DEMO_PASSWORD_LAURA`. If Studio requires passwords during import, set them in a private copy of the organization XML files. Keep that copy out of Git. Deploy only `ProjectPlanning` and leave `ACME` inactive.
+4. **Review all eight HTTP connectors before running a case.** Seven target a hard-coded Render host. For a same-machine API, replace the scheme and host with `http://127.0.0.1:9876` in Studio, preserving methods, paths and expressions. The eighth calls `http://localhost:3000/api/proyectos/{id_proyecto_local}`. Adjust both hosts if the runtime is remote or containerized.
+5. Enable both processes. Match `BONITA_URL`, `BONITA_PROCESS_NAME` and `BONITA_TASK_NAME` in the [frontend environment](../../frontend/.env.example) to the runtime, enabled planning process and first task. Keep the exported names unchanged. `BONITA_URL` does not redirect the connectors.
 
-| Process | Actor | Demo role |
+| Process | Actor | Check |
 | --- | --- | --- |
-| `Proceso Project Planning` | `ONGLider` | Starts the project and reviews the final report |
-| `Proceso Project Planning` | `ONGColaborativa` | Commits to and executes stages |
-| `Proceso de Monitoreo` | `ConsejoDirectivo` | Maps monitoring tasks to the configured group, manager role and users |
+| `Proceso Project Planning` | `ONGLider` | Project creation and final report |
+| `Proceso Project Planning` | `ONGColaborativa` | Stage commitment and execution |
+| `Proceso de Monitoreo` | `ConsejoDirectivo` | Configured group, manager role and users |
 
 ## Trace a new project
 
-![BPMN planning process with the lead and collaborating NGOs](../../docs/images/planning.png)
+The sample MySQL rows have no Bonita cases. Create a project with one stage to trace the following tasks and variables.
 
-Use one new project with a single stage so that each task is easy to identify. Sample MySQL rows have no matching Bonita cases.
-
-```mermaid
-sequenceDiagram
-    participant Web as Next.js
-    participant DB as MySQL
-    participant B as Bonita
-    participant A as NestJS
-    Web->>DB: Insert project and stages
-    Web->>B: Start case and set project, token and counters
-    Web->>B: Complete Crear Proyecto y Etapas
-    B->>A: POST /proyectos/all
-    A-->>B: Project with cloud ID
-    B->>A: GET /etapas/{cloudProjectId}/disponibles
-    Web->>B: Select stage and complete commitment task
-    B->>A: PATCH /etapas/{cloudStageId}/comprometer
-    B->>A: POST /proyectos/{cloudProjectId}/complete
-    B->>Web: POST /api/proyectos/{localProjectId}
-    Web->>B: Complete execution task
-    B->>A: PATCH /etapas/{localStageId}/complete
-```
-
-1. As a lead NGO user, choose **Crear Proyecto**. The web server writes local records, sets `proyectoNuevo` and `id_proyecto_local`, and initializes `etapasNoAdjudicadas` and `etapasNoCompletadas`.
-2. As a collaborating user, open **Etapas para colaboracion**. The app reads `colaboracionesDisponibles` from pending `Creacion de Compromiso` tasks. Claim the stage.
-3. Once all stages are claimed, the process calls both project endpoints and sets `en_ejecucion` to true. Open **Etapas en las que colaboro** to complete `Ejecutar etapa adjudicada`. Stage completion is recorded separately in `is_completed`.
-4. As a lead NGO manager, open **Reportes Gerenciales**. The application counts stages in MySQL and looks up `info_reporte` in active or archived cases. Generating a report can complete the pending `Generar informe de proyecto finalizado` task.
+| Web action | Expected case state |
+| --- | --- |
+| **Crear Proyecto** as the lead NGO | `proyectoNuevo` and `id_proyecto_local` are set. Both `etapasNoAdjudicadas` and `etapasNoCompletadas` start at one. |
+| **Etapas para colaboracion** as a partner | `Creacion de Compromiso` exposes `colaboracionesDisponibles`. Claiming the last stage triggers the API update and the web callback. |
+| **Etapas en las que colaboro** as the assigned NGO | Complete `Ejecutar etapa adjudicada` and check the remaining stage count. |
+| **Reportes Gerenciales** as a lead manager | Counts come from MySQL. The report reads `info_reporte` from an active or archived case. Generating it can complete `Generar informe de proyecto finalizado`. |
 
 ## Monitoring and recovery
 
-![BPMN monitoring process from evaluation to resolution](../../docs/images/monitoring.png)
+Check the [email settings and test recipient](../../backend/README.md#email) first. **Observaciones** starts `Proceso de Monitoreo`. Verify `Evaluacion de Proyecto en Ejecucion` on creation and `Resolucion de observaciones y aplicacion de mejoras` on reply.
 
-**Observaciones** starts `Proceso de Monitoreo` for a manager's note. The `Evaluacion de Proyecto en Ejecucion` task posts the note using the local stage ID. The `Resolucion de observaciones y aplicacion de mejoras` task sends a reply using the local observation ID.
-
-Local writes, task completion and API calls are separate operations. If a connector fails, check the MySQL row, the ready or failed task and the API record before resubmitting. For multiple open monitoring cases, verify task selection carefully. The reply handler selects the first matching ready resolution task.
+The [reply handler](../../frontend/app/api/observaciones/route.ts) selects the first matching ready resolution task. When several cases are open, confirm the selected case before replying. If a connector fails, inspect the MySQL row, Bonita task state and [API records](../../docs/integration.md#operational-limits) before retrying.
 
 ## Handling demo data
 
-The web login signs a two-hour JWT with `JWT_SECRET`. The API must share that signing key and several connectors use the `tokenJWT` case variable. Treat exported organizations, case history and logs as sensitive. The environment file does not change connector destinations. Replace any credentials used in earlier versions, including old JWT signing keys. Keep the setup route and both applications off public networks.
+Several connectors use the signed-in user's [JWT](../../docs/integration.md#operational-limits) from `tokenJWT`. Keep organization exports, case history and logs private.
